@@ -3,26 +3,23 @@
 [![Paper](https://img.shields.io/badge/Paper-CVPR%202026-b31b1b?logo=adobeacrobatreader\&logoColor=white)](https://openaccess.thecvf.com/content/CVPR2026F/papers/Wu_Learning_Spatial-Preserving_Hierarchical_Representations_for_Digital_Pathology_CVPRF_2026_paper.pdf)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+**SPAN (Sparse Pyramid Attention Networks)** is a PyTorch framework for spatially
+aware whole-slide image (WSI) analysis in computational pathology.
+
+SPAN builds multiscale representations of gigapixel images from single-scale
+patch embeddings. It uses patch coordinates to preserve the tissue layout and
+sparse attention to model relationships between patches. The framework supports
+multiple instance learning (MIL) for slide classification, patch-level
+segmentation, and slide-level survival prediction.
+
 <p align="center">
   <img src="assets/sparse_compute.gif" alt="How SPAN computes on a sparse patch grid: index, window attention, downsample, upsample" width="85%">
 </p>
 
 Official implementation of **SPAN: Learning Spatial-Preserving Hierarchical Representations for Digital Pathology**.
 
-Download the preprocessed datasets from [Google Drive](https://drive.google.com/drive/folders/1N7yNi_QigARVNeOuxuzFia53UUTspAPd?usp=sharing).
-
-SPAN provides the paper's reference model and reusable sparse hierarchical
-blocks for whole-slide image (WSI) modeling. Configure downsampling, upsampling,
-and local/global attention through `src.span` and `slide_configs`.
-
-Out of the box it supports:
-
-* slide-level classification
-* patch-level segmentation
-* slide-level survival analysis
-* custom sparse hierarchical models assembled through `src.span` and the `slide_configs` spec
-
-Unlike standard MIL models that treat a slide as an unordered bag of patch features, SPAN preserves the spatial layout of WSI patches and builds sparse hierarchical representations directly on the patch grid.
+[Preprocessed datasets (Google Drive)](https://drive.google.com/drive/folders/1N7yNi_QigARVNeOuxuzFia53UUTspAPd?usp=sharing) ·
+[Usage](#usage) · [FAQ](#frequently-asked-questions)
 
 ---
 
@@ -35,6 +32,10 @@ Unlike standard MIL models that treat a slide as an unordered bag of patch featu
 ## Overview
 
 Whole-slide images are extremely large, but tissue patches usually occupy only a sparse subset of the full slide canvas. SPAN is designed to model this sparse spatial structure directly.
+
+To build a custom model, combine the sparse blocks in [`src.span`](src/span)
+and configure downsampling, upsampling, and local/global attention through
+[`slide_configs` and the model settings](#configuration).
 
 The recommended preprocessing workflow is:
 
@@ -357,6 +358,60 @@ tasks/vision/     Classification, segmentation, and survival entrypoints
 lib/utils/        Runtime helpers used by the vision tasks
 assets/           Figures and README assets
 ```
+
+---
+
+## Frequently Asked Questions
+
+### How is SPAN different from traditional MIL methods?
+
+In attention-based MIL (ABMIL), a slide can be represented as an unordered bag
+of patch embeddings. SPAN also uses each patch's coordinates, so nearby patches
+can exchange information before the model pools features for slide classification.
+
+### How does SPAN compare with CLAM, TransMIL, and ABMIL?
+
+On CAMELYON16 with UNI features, SPAN-MIL achieved 99.3% mean classification
+accuracy, compared with 99.0% for both CLAM-SB and CLAM-MB, 95.7% for TransMIL,
+and 98.0% for ABMIL. See [Table 1 of the paper](https://openaccess.thecvf.com/content/CVPR2026F/papers/Wu_Learning_Spatial-Preserving_Hierarchical_Representations_for_Digital_Pathology_CVPRF_2026_paper.pdf#page=7)
+for variation across runs, other feature extractors, and additional datasets.
+
+### Can SPAN process gigapixel whole-slide images efficiently?
+
+SPAN works on precomputed tissue patch features. Windowed attention limits
+local interactions to nearby patches, and downsampling reduces the number of
+sites at coarser scales. Start with [data preparation](#data-preparation)
+if you have raw slides.
+
+### Does SPAN require multi-scale patch extraction?
+
+No. Extract patches at one scale and keep their coordinates. The encoder
+creates coarser representations by combining neighboring sites on the grid.
+
+### Can I use UNI, CONCH, or other pathology foundation models?
+
+Yes. Set `features_variant=UNI` for 1,024-dimensional embeddings or
+`features_variant=CONCH` for 512-dimensional embeddings. For a custom encoder,
+set `features_dim` to the embedding width and check the [feature file layout](#quick-feature-file-check).
+
+### How does SPAN preserve spatial relationships between patches?
+
+SPAN assigns each patch to an integer grid site and groups sites by their
+coordinates during attention and downsampling. Check the [coordinate convention](#why-the-coordinate-convention-matters)
+to make sure two patches never collapse onto the same site.
+
+### Can SPAN be used for weakly supervised WSI segmentation?
+
+Slide labels alone are insufficient for the released [segmentation trainer](tasks/vision/patch/segmentation/trainer.py).
+It needs a target for each patch, such as an annotation overlap ratio.
+For slide labels alone, use [slide-level classification](#slide-level-classification).
+
+### How can I train SPAN on my own pathology dataset?
+
+Save one H5 file per slide with aligned `feats`, `cords`, and the labels
+required by your task. Check the [dataset loader](tasks/vision/shared/data.py)
+for folder names and split rules. Add a loader for a new layout if needed,
+then run the corresponding [training command](#usage) with your `data_root`.
 
 ---
 
